@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<meta name="description" content="博霖的小站正在建设中，敬请期待。">
+<title>博霖的小站 · 建设中</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: #0b1020;
+    color: #eef1ff;
+    font-family: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    position: relative;
+  }
+  /* 背景光晕 */
+  .glow {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(90px);
+    opacity: .55;
+    pointer-events: none;
+    animation: drift 14s ease-in-out infinite alternate;
+  }
+  .glow-a { width: 46vmax; height: 46vmax; left: -14vmax; top: -16vmax; background: #3b5bff; }
+  .glow-b { width: 40vmax; height: 40vmax; right: -12vmax; bottom: -16vmax; background: #8b3bff; animation-delay: -6s; }
+  .glow-c { width: 24vmax; height: 24vmax; left: 50%; top: 55%; background: #12c2e9; opacity: .28; animation-delay: -3s; }
+  @keyframes drift {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to   { transform: translate3d(4vmax, 3vmax, 0) scale(1.12); }
+  }
+  /* 细网格 */
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
+    -webkit-mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
+    pointer-events: none;
+  }
+  main {
+    position: relative;
+    z-index: 1;
+    width: min(92vw, 720px);
+    padding: 48px 28px;
+    text-align: center;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 16px;
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 999px;
+    background: rgba(255,255,255,.06);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-size: 13px;
+    letter-spacing: .16em;
+    color: #b9c4ff;
+  }
+  .badge .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #5ee7a0;
+    box-shadow: 0 0 10px #5ee7a0;
+    animation: blink 1.8s ease-in-out infinite;
+  }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+  h1 {
+    margin: 30px 0 14px;
+    font-size: clamp(42px, 10vw, 88px);
+    line-height: 1.08;
+    font-weight: 800;
+    letter-spacing: .04em;
+    background: linear-gradient(100deg, #ffffff 0%, #a8b8ff 45%, #e3b4ff 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 8px 30px rgba(96, 120, 255, .35));
+  }
+  .en {
+    font-size: clamp(12px, 2.6vw, 15px);
+    letter-spacing: .55em;
+    text-indent: .55em;
+    color: #7f8bc0;
+    font-weight: 500;
+  }
+  .desc {
+    margin: 26px auto 0;
+    max-width: 30em;
+    font-size: clamp(14px, 3.2vw, 17px);
+    line-height: 1.9;
+    color: #aab4de;
+  }
+  .bar {
+    width: min(280px, 70%);
+    height: 4px;
+    margin: 34px auto 0;
+    border-radius: 999px;
+    background: rgba(255,255,255,.1);
+    overflow: hidden;
+    position: relative;
+  }
+  .bar::after {
+    content: "";
+    position: absolute;
+    top: 0; left: -40%;
+    width: 40%; height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, transparent, #7aa2ff, #c98bff, transparent);
+    animation: slide 1.9s ease-in-out infinite;
+  }
+  @keyframes slide { 0% { left: -40%; } 100% { left: 100%; } }
+  .domain {
+    display: inline-block;
+    margin-top: 34px;
+    padding: 9px 18px;
+    border-radius: 12px;
+    background: rgba(255,255,255,.05);
+    border: 1px solid rgba(255,255,255,.1);
+    font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-size: 13px;
+    color: #c6d1ff;
+    letter-spacing: .04em;
+    text-decoration: none;
+  }
+  footer {
+    position: absolute;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    left: 0; right: 0;
+    z-index: 1;
+    text-align: center;
+    font-size: 12px;
+    color: #5c6794;
+    letter-spacing: .08em;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .glow, .badge .dot, .bar::after { animation: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="glow glow-a"></div>
+  <div class="glow glow-b"></div>
+  <div class="glow glow-c"></div>
+  <div class="grid"></div>
+
+  <main>
+    <span class="badge"><span class="dot"></span>BOLIN.DPDNS.ORG</span>
+    <h1>网站建设中</h1>
+    <div class="en">COMING SOON</div>
+    <p class="desc">这里正在一点点搭起来。<br>先占个坑，改天再来看看。</p>
+    <div class="bar" aria-hidden="true"></div>
+    <span class="domain">https://bolin.dpdns.org</span>
+  </main>
+
+  <footer>© 2026 博霖的小站 · 正在施工</footer>
+</body>
+</html>
