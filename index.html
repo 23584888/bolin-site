@@ -2,169 +2,295 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#0b1020">
-<meta name="description" content="博霖的小站正在建设中，敬请期待。">
-<title>博霖的小站 · 建设中</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3f4f8">
+<meta name="description" content="博霖的小站 · 图片墙">
+<title>博霖的小站</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%234250ff%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23ff5fa8%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2714%27%20fill%3D%27url%28%23g%29%27/%3E%3Ctext%20x%3D%2732%27%20y%3D%2745%27%20font-size%3D%2736%27%20font-weight%3D%27700%27%20text-anchor%3D%27middle%27%20fill%3D%27%23fff%27%20font-family%3D%27sans-serif%27%3E%E5%8D%9A%3C/text%3E%3C/svg%3E">
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; }
-  body {
-    min-height: 100vh;
-    min-height: 100dvh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    background: #0b1020;
-    color: #eef1ff;
-    font-family: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
-    -webkit-font-smoothing: antialiased;
-    position: relative;
+  :root{
+    --bg:#f3f4f8;
+    --card:#ffffff;
+    --ink:#1a1f33;
+    --muted:#8c92a8;
+    --ring:rgba(88,104,255,.4);
+    --shadow:0 1px 2px rgba(18,24,48,.05), 0 12px 28px -16px rgba(18,24,48,.28);
   }
-  /* 背景光晕 */
-  .glow {
-    position: absolute;
-    border-radius: 50%;
-    filter: blur(90px);
-    opacity: .55;
-    pointer-events: none;
-    animation: drift 14s ease-in-out infinite alternate;
+  *,*::before,*::after{box-sizing:border-box;}
+  html{-webkit-text-size-adjust:100%;}
+  html.no-scroll,html.no-scroll body{overflow:hidden;}
+  body{
+    margin:0;
+    min-height:100vh;
+    background:
+      radial-gradient(1100px 600px at 8% -12%, #e7ebff 0%, rgba(231,235,255,0) 60%),
+      radial-gradient(900px 520px at 100% 0%, #ffeaf6 0%, rgba(255,234,246,0) 55%),
+      var(--bg);
+    background-attachment:fixed;
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
   }
-  .glow-a { width: 46vmax; height: 46vmax; left: -14vmax; top: -16vmax; background: #3b5bff; }
-  .glow-b { width: 40vmax; height: 40vmax; right: -12vmax; bottom: -16vmax; background: #8b3bff; animation-delay: -6s; }
-  .glow-c { width: 24vmax; height: 24vmax; left: 50%; top: 55%; background: #12c2e9; opacity: .28; animation-delay: -3s; }
-  @keyframes drift {
-    from { transform: translate3d(0, 0, 0) scale(1); }
-    to   { transform: translate3d(4vmax, 3vmax, 0) scale(1.12); }
+  .head{
+    display:flex; align-items:flex-end; justify-content:space-between; gap:12px;
+    max-width:1560px; margin:0 auto; padding:30px 18px 14px;
   }
-  /* 细网格 */
-  .grid {
-    position: absolute; inset: 0;
-    background-image:
-      linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
-    background-size: 44px 44px;
-    mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
-    -webkit-mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
-    pointer-events: none;
+  .head h1{
+    margin:0;
+    font-size:clamp(24px,4.6vw,34px);
+    letter-spacing:.1em;
+    font-weight:800;
+    background:linear-gradient(100deg,#4250ff 0%,#8b5cf6 55%,#ff5fa8 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 6px 18px rgba(100,110,255,.18));
   }
-  main {
-    position: relative;
-    z-index: 1;
-    width: min(92vw, 720px);
-    padding: 48px 28px;
-    text-align: center;
+  .head .count{margin:0 0 4px; font-size:13px; color:var(--muted); letter-spacing:.08em; white-space:nowrap;}
+  .gallery{
+    columns:2; column-gap:12px;
+    max-width:1560px; margin:0 auto; padding:6px 12px 48px;
   }
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 7px 16px;
-    border: 1px solid rgba(255,255,255,.16);
-    border-radius: 999px;
-    background: rgba(255,255,255,.06);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    font-size: 13px;
-    letter-spacing: .16em;
-    color: #b9c4ff;
+  @media (min-width:600px){ .gallery{column-count:3; column-gap:16px; padding:8px 20px 56px;} }
+  @media (min-width:960px){ .gallery{column-count:4;} }
+  @media (min-width:1420px){ .gallery{column-count:5;} }
+  .tile{
+    display:block; width:100%; margin:0 0 12px; padding:0; border:0;
+    border-radius:15px; background:var(--card); box-shadow:var(--shadow);
+    overflow:hidden; position:relative; line-height:0; cursor:zoom-in;
+    break-inside:avoid; -webkit-column-break-inside:avoid; page-break-inside:avoid;
+    transition:transform .22s ease, box-shadow .22s ease;
+    -webkit-tap-highlight-color:transparent;
   }
-  .badge .dot {
-    width: 7px; height: 7px; border-radius: 50%;
-    background: #5ee7a0;
-    box-shadow: 0 0 10px #5ee7a0;
-    animation: blink 1.8s ease-in-out infinite;
+  @media (min-width:600px){ .tile{margin-bottom:16px; border-radius:18px;} }
+  .tile::before{
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(100deg, rgba(236,239,250,0) 25%, rgba(226,230,246,.9) 50%, rgba(236,239,250,0) 75%);
+    background-size:220% 100%;
+    animation:shimmer 1.5s linear infinite;
+    transition:opacity .35s ease;
   }
-  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
-  h1 {
-    margin: 30px 0 14px;
-    font-size: clamp(42px, 10vw, 88px);
-    line-height: 1.08;
-    font-weight: 800;
-    letter-spacing: .04em;
-    background: linear-gradient(100deg, #ffffff 0%, #a8b8ff 45%, #e3b4ff 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    filter: drop-shadow(0 8px 30px rgba(96, 120, 255, .35));
+  .tile.done::before{opacity:0; animation:none;}
+  @keyframes shimmer{from{background-position:190% 0;} to{background-position:-90% 0;}}
+  .tile img{position:relative; z-index:1; display:block; width:100%; height:auto; opacity:0; transition:opacity .4s ease;}
+  .tile img.loaded{opacity:1;}
+  @media (hover:hover){
+    .tile:hover{transform:translateY(-3px); box-shadow:0 2px 4px rgba(18,24,48,.05), 0 20px 40px -18px rgba(18,24,48,.34);}
   }
-  .en {
-    font-size: clamp(12px, 2.6vw, 15px);
-    letter-spacing: .55em;
-    text-indent: .55em;
-    color: #7f8bc0;
-    font-weight: 500;
+  .tile:focus-visible{outline:2px solid var(--ring); outline-offset:3px;}
+
+  .lb{
+    position:fixed; inset:0; z-index:50;
+    background:rgba(8,10,18,.95);
+    opacity:0; visibility:hidden;
+    transition:opacity .22s ease, visibility .22s;
+    touch-action:none; -webkit-tap-highlight-color:transparent;
   }
-  .desc {
-    margin: 26px auto 0;
-    max-width: 30em;
-    font-size: clamp(14px, 3.2vw, 17px);
-    line-height: 1.9;
-    color: #aab4de;
+  .lb.open{opacity:1; visibility:visible;}
+  .lb-stage{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    padding:54px 10px 24px;
   }
-  .bar {
-    width: min(280px, 70%);
-    height: 4px;
-    margin: 34px auto 0;
-    border-radius: 999px;
-    background: rgba(255,255,255,.1);
-    overflow: hidden;
-    position: relative;
+  .lb-stage img{
+    max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain;
+    border-radius:6px; box-shadow:0 24px 80px rgba(0,0,0,.55);
+    opacity:0; transition:opacity .25s ease;
+    user-select:none; -webkit-user-drag:none;
   }
-  .bar::after {
-    content: "";
-    position: absolute;
-    top: 0; left: -40%;
-    width: 40%; height: 100%;
-    border-radius: inherit;
-    background: linear-gradient(90deg, transparent, #7aa2ff, #c98bff, transparent);
-    animation: slide 1.9s ease-in-out infinite;
+  .lb-top{
+    position:absolute; z-index:2; top:0; left:0; right:0;
+    display:flex; align-items:center; justify-content:center;
+    height:calc(48px + env(safe-area-inset-top));
+    padding-top:env(safe-area-inset-top);
+    pointer-events:none;
   }
-  @keyframes slide { 0% { left: -40%; } 100% { left: 100%; } }
-  .domain {
-    display: inline-block;
-    margin-top: 34px;
-    padding: 9px 18px;
-    border-radius: 12px;
-    background: rgba(255,255,255,.05);
-    border: 1px solid rgba(255,255,255,.1);
-    font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-    font-size: 13px;
-    color: #c6d1ff;
-    letter-spacing: .04em;
-    text-decoration: none;
+  .lb-counter{font-size:14px; letter-spacing:.12em; color:rgba(255,255,255,.78); font-variant-numeric:tabular-nums;}
+  .lb-btn{
+    position:absolute; z-index:3;
+    display:flex; align-items:center; justify-content:center;
+    width:44px; height:44px; padding:0; border:0; border-radius:50%;
+    background:rgba(255,255,255,.1); color:#fff; cursor:pointer;
+    backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+    transition:background .2s ease, transform .2s ease;
+    -webkit-tap-highlight-color:transparent;
   }
-  footer {
-    position: absolute;
-    bottom: max(18px, env(safe-area-inset-bottom));
-    left: 0; right: 0;
-    z-index: 1;
-    text-align: center;
-    font-size: 12px;
-    color: #5c6794;
-    letter-spacing: .08em;
+  .lb-btn:hover{background:rgba(255,255,255,.2);}
+  .lb-btn:active{transform:scale(.93);}
+  .lb-btn svg{display:block;}
+  .lb-close{top:calc(10px + env(safe-area-inset-top)); right:12px;}
+  .lb-prev{left:10px; top:50%; transform:translateY(-50%);}
+  .lb-next{right:10px; top:50%; transform:translateY(-50%);}
+  .lb-prev:active,.lb-next:active{transform:translateY(-50%) scale(.93);}
+  @media (max-width:420px){
+    .lb-prev,.lb-next{width:40px; height:40px;}
+    .lb-prev{left:6px;} .lb-next{right:6px;}
   }
-  @media (prefers-reduced-motion: reduce) {
-    .glow, .badge .dot, .bar::after { animation: none; }
+  @media (prefers-reduced-motion:reduce){
+    .tile::before{animation:none;}
+    .tile,.tile img,.lb,.lb-stage img,.lb-btn{transition:none;}
   }
 </style>
 </head>
 <body>
-  <div class="glow glow-a"></div>
-  <div class="glow glow-b"></div>
-  <div class="glow glow-c"></div>
-  <div class="grid"></div>
 
-  <main>
-    <span class="badge"><span class="dot"></span>BOLIN.DPDNS.ORG</span>
-    <h1>网站建设中</h1>
-    <div class="en">COMING SOON</div>
-    <p class="desc">这里正在一点点搭起来。<br>先占个坑，改天再来看看。</p>
-    <div class="bar" aria-hidden="true"></div>
-    <span class="domain">https://bolin.dpdns.org</span>
-  </main>
+<header class="head">
+  <h1>博霖的小站</h1>
+  <p class="count"><span id="countNum">39</span> 张图</p>
+</header>
 
-  <footer>© 2026 博霖的小站 · 正在施工</footer>
+<main>
+  <div class="gallery" id="gallery"></div>
+</main>
+
+<div class="lb" id="lb" aria-hidden="true" role="dialog" aria-modal="true" aria-label="查看大图">
+  <div class="lb-top"><span class="lb-counter" id="lbCounter"></span></div>
+  <button class="lb-btn lb-close" id="lbClose" type="button" aria-label="关闭">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <button class="lb-btn lb-prev" id="lbPrev" type="button" aria-label="上一张">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <div class="lb-stage" id="stage"><img id="lbImg" alt=""></div>
+  <button class="lb-btn lb-next" id="lbNext" type="button" aria-label="下一张">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+  </button>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var IMGS = [[828,1280],[1026,1071],[1002,1192],[911,1280],[958,1280],[968,1280],[1080,1132],[1080,1126],[1047,1070],[1080,1134],[812,1280],[1080,1128],[1080,1128],[1071,1076],[978,1280],[1080,1128],[1064,426],[1068,1240],[1075,918],[657,1280],[877,1280],[1031,1177],[463,490],[367,367],[1066,888],[367,285],[581,1280],[1068,1063],[983,977],[204,204],[1034,1280],[1074,735],[1006,666],[1006,681],[1068,801],[716,1280],[1057,766],[608,877],[939,1280]];
+  var N = IMGS.length;
+  var gallery = document.getElementById('gallery');
+  var lb = document.getElementById('lb');
+  var lbImg = document.getElementById('lbImg');
+  var lbCounter = document.getElementById('lbCounter');
+  var cache = new Map();
+  var tiles = [];
+  var cur = -1;
+
+  document.getElementById('countNum').textContent = N;
+
+  function pad(n){ return n < 10 ? '0' + n : '' + n; }
+  function urlOf(i){ return 'img/' + pad(i + 1) + '.b64'; }
+
+  var pending = new Map();
+  function load(i){
+    if (cache.has(i)) return Promise.resolve(cache.get(i));
+    if (pending.has(i)) return pending.get(i);
+    var p = fetch(urlOf(i))
+      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(function(t){ return 'data:image/webp;base64,' + t.trim(); })
+      .then(function(u){ cache.set(i, u); pending.delete(i); return u; },
+            function(err){ pending.delete(i); throw err; });
+    pending.set(i, p);
+    return p;
+  }
+
+  var io = ('IntersectionObserver' in window) ? new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if (e.isIntersecting){
+        io.unobserve(e.target);
+        loadTile(+e.target.dataset.i);
+      }
+    });
+  }, { rootMargin: '700px 0px' }) : null;
+
+  function loadTile(i){
+    var t = tiles[i];
+    if (!t || t.started) return;
+    t.started = true;
+    load(i).then(function(u){
+      t.img.onload = function(){ t.img.classList.add('loaded'); t.btn.classList.add('done'); };
+      t.img.src = u;
+      if (t.img.complete && t.img.naturalWidth){ t.img.classList.add('loaded'); t.btn.classList.add('done'); }
+    }).catch(function(){ t.started = false; });
+  }
+
+  IMGS.forEach(function(dim, i){
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tile';
+    btn.dataset.i = i;
+    btn.setAttribute('aria-label', '查看第 ' + (i + 1) + ' 张图片');
+    var img = document.createElement('img');
+    img.alt = '图片 ' + (i + 1);
+    img.width = dim[0];
+    img.height = dim[1];
+    img.style.aspectRatio = dim[0] + ' / ' + dim[1];
+    img.decoding = 'async';
+    btn.appendChild(img);
+    btn.addEventListener('click', function(){ openLb(i); });
+    gallery.appendChild(btn);
+    tiles.push({ btn: btn, img: img, started: false });
+    if (io) io.observe(btn); else loadTile(i);
+  });
+
+  function showLb(i){
+    cur = i;
+    lbCounter.textContent = (i + 1) + ' / ' + N;
+    lbImg.style.opacity = '0';
+    load(i).then(function(u){
+      if (cur !== i) return;
+      var done = function(){ lbImg.style.opacity = '1'; };
+      lbImg.onload = done;
+      lbImg.src = u;
+      lbImg.alt = '图片 ' + (i + 1);
+      if (lbImg.complete && lbImg.naturalWidth) done();
+    });
+  }
+  function preload(i){
+    if (i < 0 || i >= N) return;
+    load(i).then(function(u){ var im = new Image(); im.src = u; }).catch(function(){});
+  }
+  function openLb(i){
+    showLb(i);
+    lb.classList.add('open');
+    lb.setAttribute('aria-hidden', 'false');
+    document.documentElement.classList.add('no-scroll');
+    preload(i + 1);
+    preload(i - 1);
+    try { history.pushState({ lb: 1 }, ''); } catch (e) {}
+  }
+  function hideLb(){
+    lb.classList.remove('open');
+    lb.setAttribute('aria-hidden', 'true');
+    document.documentElement.classList.remove('no-scroll');
+    cur = -1;
+  }
+  function closeLb(){
+    if (history.state && history.state.lb) history.back(); else hideLb();
+  }
+  function step(d){
+    if (cur < 0) return;
+    var n = (cur + d + N) % N;
+    showLb(n);
+    preload(n + d);
+    preload(n + 2 * d);
+  }
+
+  document.getElementById('lbClose').addEventListener('click', closeLb);
+  document.getElementById('lbPrev').addEventListener('click', function(e){ e.stopPropagation(); step(-1); });
+  document.getElementById('lbNext').addEventListener('click', function(e){ e.stopPropagation(); step(1); });
+  lb.addEventListener('click', function(e){ if (e.target === lb || e.target.id === 'stage') closeLb(); });
+  window.addEventListener('popstate', function(){ if (lb.classList.contains('open')) hideLb(); });
+  window.addEventListener('keydown', function(e){
+    if (!lb.classList.contains('open')) return;
+    if (e.key === 'Escape') closeLb();
+    else if (e.key === 'ArrowLeft') step(-1);
+    else if (e.key === 'ArrowRight') step(1);
+  });
+
+  var tx = 0, ty = 0, tt = 0;
+  lb.addEventListener('touchstart', function(e){
+    if (e.touches.length !== 1) return;
+    tx = e.touches[0].clientX; ty = e.touches[0].clientY; tt = Date.now();
+  }, { passive: true });
+  lb.addEventListener('touchend', function(e){
+    if (e.changedTouches.length !== 1 || cur < 0) return;
+    var dx = e.changedTouches[0].clientX - tx;
+    var dy = e.changedTouches[0].clientY - ty;
+    if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.2 && Date.now() - tt < 600) step(dx < 0 ? 1 : -1);
+  }, { passive: true });
+})();
+</script>
 </body>
 </html>
