@@ -554,6 +554,15 @@
     }).catch(function(){ btn.classList.add('fail'); });
   }
 
+  var upIO = ('IntersectionObserver' in window) ? new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if (e.isIntersecting){
+        upIO.unobserve(e.target);
+        if (e.target._loadUp) e.target._loadUp();
+      }
+    });
+  }, { rootMargin: '400px 0px' }) : null;
+
   function renderUploads(){
     document.getElementById('upCount').textContent = uploads.length;
     document.getElementById('upCount2').textContent = uploads.length;
@@ -590,15 +599,16 @@
           if (btn.classList.contains('fail')){ startUpImage(btn, img, item); return; }
           openLbById(item.id);
         });
-        startUpImage(btn, img, item);
+        var loader = function(){ startUpImage(btn, img, item); };
+        if (upIO){ btn._loadUp = loader; upIO.observe(btn); } else loader();
       }
       upGallery.appendChild(btn);
     });
   }
 
   function loadUploads(){
-    fetch(FN_BASE + '/list', {headers: authHeaders(), credentials: 'omit'})
-      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    fetchRetry(FN_BASE + '/list', {headers: authHeaders(), credentials: 'omit'}, 3)
+      .then(function(r){ return r.json(); })
       .then(function(d){
         uploads = (d && d.items) || [];
         uploads.sort(function(a, b){ return b.created - a.created; });
