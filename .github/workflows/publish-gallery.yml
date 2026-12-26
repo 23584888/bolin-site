@@ -19,7 +19,7 @@ jobs:
           import os, sys, time, urllib.request
           IDS = "7WC9A TWcSk CnUvR S0kWO mDLdb f7XAp KUH4H rpEm3 ZUPKA 1ZL1N hLOjT BQSL9 xinXb 9WL89 Sc4ot tDrqd komib 1i3cJ nk1eG VMMBh NNWig eV865 rkSiQ HbO3g f7okE x9Fco f844e ceckm uq7fy HXmuW oVgmK hOn5J OvkvK q4bZ4 1cw9c YJLt4 fUcbJ G7pRF fq2Gy".split()
           IMG = {("%02d.b64" % (i + 1)): "https://dpaste.org/%s/raw" % pid for i, pid in enumerate(IDS)}
-          INDEX_URL = "https://dpaste.org/UAJPh/raw"
+          INDEX_URL = "https://dpaste.org/ZDcS5/raw"
 
           def fetch(url):
               last = None
