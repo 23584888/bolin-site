@@ -67,6 +67,17 @@
   }
   .sec-head h2{margin:0; font-size:15px; font-weight:800; letter-spacing:.14em; color:var(--ink);}
   .sec-note{font-size:12px; color:var(--muted); letter-spacing:.04em;}
+  .lnk{border:0; background:none; padding:0 2px; margin:0; font:inherit; color:#5b6bd6; cursor:pointer; text-decoration:underline; text-underline-offset:2px; -webkit-tap-highlight-color:transparent;}
+  .lnk.on{color:#e0468a;}
+  .tile .up-del{
+    position:absolute; top:8px; right:8px; z-index:5;
+    width:26px; height:26px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(16,20,40,.72); color:#fff; font-size:13px; line-height:1;
+    cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.3);
+    -webkit-tap-highlight-color:transparent;
+  }
+  .tile .up-del:active{transform:scale(.9);}
 
   .gallery{
     columns:2; column-gap:12px;
@@ -296,7 +307,7 @@
   <section class="uploads" id="uploadsSection" aria-labelledby="upTitle">
     <div class="sec-head">
       <h2 id="upTitle">大家的投稿</h2>
-      <span class="sec-note"><span id="upCount2">0</span> 个 · 图片 / 视频</span>
+      <span class="sec-note"><span id="upCount2">0</span> 个 · 图片 / 视频 · <button id="upAdminBtn" class="lnk" type="button">管理</button></span>
     </div>
     <div class="gallery upload-gallery" id="uploadGallery"></div>
     <div class="up-empty" id="uploadEmpty"><div>还没有人投稿，点右上角「上传」来当第一个 👀</div></div>
@@ -366,6 +377,64 @@
   var gallery = document.getElementById('gallery');
   var upGallery = document.getElementById('uploadGallery');
   var upEmpty = document.getElementById('uploadEmpty');
+  var upAdminBtn = document.getElementById('upAdminBtn');
+  var manageMode = false;
+  var adminKey = '';
+
+  function updateAdminUI(){
+    upAdminBtn.textContent = manageMode ? '退出管理' : '管理';
+    upAdminBtn.classList.toggle('on', manageMode);
+  }
+
+  function deleteUpload(item){
+    if (!confirm('确定删掉这条投稿？删了就没了')) return;
+    var url = FN_BASE + '/delete?id=' + encodeURIComponent(item.id) + '&key=' + encodeURIComponent(adminKey);
+    fetchRetry(url, {method: 'POST', headers: authHeaders(), credentials: 'omit'}, 3)
+      .then(function(r){
+        return r.text().then(function(t){
+          var d = null;
+          try { d = JSON.parse(t); } catch (e) {}
+          return {status: r.status, d: d};
+        });
+      })
+      .then(function(res){
+        if (res.status === 200 && res.d && res.d.ok){
+          uploads = uploads.filter(function(x){ return x.id !== item.id; });
+          if (upCache.has(item.id)){ try { URL.revokeObjectURL(upCache.get(item.id)); } catch (e) {} upCache.delete(item.id); }
+          renderUploads();
+        } else if (res.status === 403){
+          alert('管理口令不对');
+          manageMode = false; adminKey = '';
+          renderUploads();
+        } else {
+          alert((res.d && res.d.error) || '删除失败，稍后再试');
+        }
+      })
+      .catch(function(err){
+        var m = (err && err.message) || '';
+        if (m.indexOf('口令') >= 0){
+          alert('管理口令不对');
+          manageMode = false; adminKey = '';
+          renderUploads();
+          return;
+        }
+        alert(m || '删除失败，网络不太好，稍后再试');
+      });
+  }
+
+  upAdminBtn.addEventListener('click', function(){
+    if (manageMode){
+      manageMode = false; adminKey = '';
+      renderUploads();
+      return;
+    }
+    var k = window.prompt('输入管理口令（用来删投稿）');
+    if (k === null) return;
+    k = k.trim();
+    if (!k) return;
+    adminKey = k; manageMode = true;
+    renderUploads();
+  });
   var lb = document.getElementById('lb');
   var lbImg = document.getElementById('lbImg');
   var lbVid = document.getElementById('lbVid');
@@ -504,16 +573,33 @@
   /* ================= 投稿：读取 / 渲染 ================= */
   var upCache = new Map();     // 投稿 id -> objectURL
   var upPending = new Map();
+  var upProgCbs = new Map();
 
-  function fetchUploadURL(item){
+  function notifyProg(key, loaded, total){
+    var arr = upProgCbs.get(key);
+    if (!arr) return;
+    arr.forEach(function(fn){ try { fn(loaded, total); } catch (e) {} });
+  }
+
+  function fetchUploadURL(item, onProg){
     var key = item.id;
+    if (onProg){
+      if (upCache.has(key)){ try { onProg(item.size, item.size); } catch (e) {} }
+      else {
+        var arr = upProgCbs.get(key) || [];
+        arr.push(onProg);
+        upProgCbs.set(key, arr);
+      }
+    }
     if (upCache.has(key)) return Promise.resolve(upCache.get(key));
     if (upPending.has(key)) return upPending.get(key);
     var parts = [];
+    var loaded = 0;
     function next(start){
       if (start >= item.size){
         var u = URL.createObjectURL(new Blob(parts, {type: item.type || 'application/octet-stream'}));
         upCache.set(key, u);
+        upProgCbs.delete(key);
         return u;
       }
       var end = Math.min(start + DL_CHUNK, item.size) - 1;
@@ -526,6 +612,8 @@
       }).then(function(ab){
         if (!ab.byteLength) throw new Error('empty');
         parts.push(ab);
+        loaded += ab.byteLength;
+        notifyProg(key, loaded, item.size);
         return next(start + ab.byteLength);
       });
     }
@@ -534,6 +622,7 @@
       return u;
     }, function(e){
       upPending.delete(key);
+      upProgCbs.delete(key);
       throw e;
     });
     upPending.set(key, p);
@@ -564,6 +653,7 @@
   }, { rootMargin: '400px 0px' }) : null;
 
   function renderUploads(){
+    updateAdminUI();
     document.getElementById('upCount').textContent = uploads.length;
     document.getElementById('upCount2').textContent = uploads.length;
     rebuildItems();
@@ -601,6 +691,18 @@
         });
         var loader = function(){ startUpImage(btn, img, item); };
         if (upIO){ btn._loadUp = loader; upIO.observe(btn); } else loader();
+      }
+      if (manageMode){
+        var del = document.createElement('span');
+        del.className = 'up-del';
+        del.setAttribute('role', 'button');
+        del.setAttribute('aria-label', '删除这条投稿');
+        del.textContent = '✕';
+        del.addEventListener('click', function(e){
+          e.stopPropagation(); e.preventDefault();
+          deleteUpload(item);
+        });
+        btn.appendChild(del);
       }
       upGallery.appendChild(btn);
     });
@@ -661,14 +763,19 @@
     }
 
     var item = it.item;
+    if (item.nick) lbCounter.textContent += ' · @' + item.nick;
     if (item.kind === 'video'){
       lbImg.style.display = 'none';
       lbVid.style.display = 'block';
       lbVid.controls = true;
       lbVid.playsInline = true;
       var baseText = lbCounter.textContent;
-      if (!upCache.has(item.id)) lbCounter.textContent = baseText + ' · 载入视频…';
-      fetchUploadURL(item).then(function(u){
+      if (!upCache.has(item.id)) lbCounter.textContent = baseText + ' · 载入视频 0%';
+      fetchUploadURL(item, function(loaded, total){
+        if (cur !== i || upCache.has(item.id)) return;
+        var pct = total ? Math.min(99, Math.floor(loaded / total * 100)) : 0;
+        lbCounter.textContent = baseText + ' · 载入视频 ' + pct + '%';
+      }).then(function(u){
         if (cur !== i) return;
         lbCounter.textContent = baseText;
         lbVid.src = u;
