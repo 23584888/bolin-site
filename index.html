@@ -78,6 +78,34 @@
     -webkit-tap-highlight-color:transparent;
   }
   .tile .up-del:active{transform:scale(.9);}
+  .video-tile img{
+    position:absolute; inset:0; width:100%; height:100%;
+    object-fit:cover; opacity:0; transition:opacity .4s ease; z-index:0; display:block;
+  }
+  .video-tile img.loaded{opacity:1;}
+  .video-tile .vscrim{
+    position:absolute; inset:0; z-index:1; pointer-events:none;
+    background:linear-gradient(180deg, rgba(8,10,24,0) 30%, rgba(8,10,24,.82) 100%);
+  }
+  .video-tile.has-thumb .play{background:rgba(16,18,36,.58); z-index:2;}
+  .tile.is-hidden{opacity:.5;}
+  .tile .vhide{
+    position:absolute; top:8px; left:8px; z-index:6;
+    background:#d63a5f; color:#fff; font-size:10px; line-height:1.5;
+    padding:1px 8px; border-radius:999px; letter-spacing:.08em;
+  }
+  .lb-report{
+    pointer-events:auto; margin-left:12px; border:0;
+    background:rgba(255,255,255,.16); color:#fff; font-size:12px; line-height:1.6;
+    padding:3px 11px; border-radius:999px; cursor:pointer; letter-spacing:.06em;
+  }
+  .lb-report:active{transform:scale(.95);}
+  .up-agree{
+    display:flex; align-items:flex-start; gap:8px;
+    margin:0 0 10px; font-size:12px; line-height:1.55; color:#4a5168; cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .up-agree input{width:16px; height:16px; margin:2px 0 0; accent-color:#5b6bd6; flex:none;}
 
   .gallery{
     columns:2; column-gap:12px;
@@ -321,7 +349,7 @@
 </main>
 
 <div class="lb" id="lb" aria-hidden="true" role="dialog" aria-modal="true" aria-label="查看大图">
-  <div class="lb-top"><span class="lb-counter" id="lbCounter"></span></div>
+  <div class="lb-top"><span class="lb-counter" id="lbCounter"></span><button class="lb-report" id="lbReport" type="button" hidden>举报</button></div>
   <button class="lb-btn lb-close" id="lbClose" type="button" aria-label="关闭">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
   </button>
@@ -346,13 +374,14 @@
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
-    <p class="up-tip">支持 JPG / PNG / WebP / GIF / AVIF 图片（≤ 25MB）和 MP4 / WebM / MOV 视频（≤ 60MB）。传上去大家都能看到。</p>
+    <p class="up-tip">支持 JPG / PNG / WebP / GIF / AVIF 图片（≤ 25MB）和 MP4 / WebM / MOV 视频（≤ 60MB）。传上去大家都能看到。<br><b>禁止上传涉黄、血腥暴力、违法违规内容</b>：违规词会被直接拦截，被举报多次的投稿会自动下架。</p>
     <label class="up-pick">
       <input id="upInput" type="file" accept="image/*,video/*" multiple>
       <span>＋ 选择图片或视频</span>
     </label>
     <ul class="up-list" id="upList"></ul>
     <input id="upNick" class="up-nick" type="text" maxlength="24" placeholder="署名（可不填，默认「匿名」）" autocomplete="off">
+    <label class="up-agree"><input id="upAgree" type="checkbox"> <span>我保证不传涉黄、血腥暴力、违法违禁内容，违规后果自负</span></label>
     <button class="up-go" id="upGo" type="button" disabled>开始上传</button>
     <p class="up-msg" id="upMsg" role="status"></p>
   </div>
@@ -378,6 +407,7 @@
   var upGallery = document.getElementById('uploadGallery');
   var upEmpty = document.getElementById('uploadEmpty');
   var upAdminBtn = document.getElementById('upAdminBtn');
+  var lbReport = document.getElementById('lbReport');
   var manageMode = false;
   var adminKey = '';
 
@@ -401,11 +431,12 @@
         if (res.status === 200 && res.d && res.d.ok){
           uploads = uploads.filter(function(x){ return x.id !== item.id; });
           if (upCache.has(item.id)){ try { URL.revokeObjectURL(upCache.get(item.id)); } catch (e) {} upCache.delete(item.id); }
+          if (thumbCache.has(item.id)){ try { URL.revokeObjectURL(thumbCache.get(item.id)); } catch (e) {} thumbCache.delete(item.id); }
           renderUploads();
         } else if (res.status === 403){
           alert('管理口令不对');
           manageMode = false; adminKey = '';
-          renderUploads();
+          loadUploads();
         } else {
           alert((res.d && res.d.error) || '删除失败，稍后再试');
         }
@@ -415,7 +446,7 @@
         if (m.indexOf('口令') >= 0){
           alert('管理口令不对');
           manageMode = false; adminKey = '';
-          renderUploads();
+          loadUploads();
           return;
         }
         alert(m || '删除失败，网络不太好，稍后再试');
@@ -425,7 +456,8 @@
   upAdminBtn.addEventListener('click', function(){
     if (manageMode){
       manageMode = false; adminKey = '';
-      renderUploads();
+      updateAdminUI();
+      loadUploads();
       return;
     }
     var k = window.prompt('输入管理口令（用来删投稿）');
@@ -433,7 +465,30 @@
     k = k.trim();
     if (!k) return;
     adminKey = k; manageMode = true;
-    renderUploads();
+    updateAdminUI();
+    loadUploads(adminKey);
+  });
+
+  lbReport.addEventListener('click', function(){
+    var it = ITEMS[cur];
+    if (!it || it.t !== 'up') return;
+    var item = it.item;
+    if (!confirm('举报这条投稿涉黄 / 血腥暴力 / 违规？')) return;
+    fetchRetry(FN_BASE + '/report?id=' + encodeURIComponent(item.id), {method: 'POST', headers: authHeaders(), credentials: 'omit'}, 3)
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (d && d.hidden){
+          uploads = uploads.filter(function(x){ return x.id !== item.id; });
+          if (upCache.has(item.id)){ try { URL.revokeObjectURL(upCache.get(item.id)); } catch (e) {} upCache.delete(item.id); }
+          if (thumbCache.has(item.id)){ try { URL.revokeObjectURL(thumbCache.get(item.id)); } catch (e) {} thumbCache.delete(item.id); }
+          closeLb();
+          renderUploads();
+          alert('已收到举报，这条投稿已下架');
+        } else {
+          alert('已收到举报，感谢！被举报满 ' + 3 + ' 次会自动下架');
+        }
+      })
+      .catch(function(err){ alert((err && err.message) || '举报失败，稍后再试'); });
   });
   var lb = document.getElementById('lb');
   var lbImg = document.getElementById('lbImg');
@@ -643,6 +698,34 @@
     }).catch(function(){ btn.classList.add('fail'); });
   }
 
+  var thumbCache = new Map();
+  var thumbPending = new Map();
+  function fetchThumbURL(item){
+    var key = item.id;
+    if (thumbCache.has(key)) return Promise.resolve(thumbCache.get(key));
+    if (thumbPending.has(key)) return thumbPending.get(key);
+    var p = fetchRetry(FN_BASE + '/file?id=' + encodeURIComponent(item.id) + '&thumb=1', {headers: authHeaders(), credentials: 'omit'}, 3)
+      .then(function(r){ return r.blob(); })
+      .then(function(b){
+        var u = URL.createObjectURL(b);
+        thumbCache.set(key, u);
+        thumbPending.delete(key);
+        return u;
+      }, function(e){
+        thumbPending.delete(key);
+        throw e;
+      });
+    thumbPending.set(key, p);
+    return p;
+  }
+  function startUpThumb(btn, img, item){
+    fetchThumbURL(item).then(function(u){
+      img.onload = function(){ img.classList.add('loaded'); btn.classList.add('done'); };
+      img.src = u;
+      if (img.complete && img.naturalWidth){ img.classList.add('loaded'); btn.classList.add('done'); }
+    }).catch(function(){ btn.classList.add('done'); });
+  }
+
   var upIO = ('IntersectionObserver' in window) ? new IntersectionObserver(function(entries){
     entries.forEach(function(e){
       if (e.isIntersecting){
@@ -664,12 +747,24 @@
       var btn = document.createElement('button');
       btn.type = 'button';
       if (item.kind === 'video'){
-        btn.className = 'tile video-tile done';
+        var hasTh = !!item.hasThumb;
+        btn.className = 'tile video-tile' + (hasTh ? ' has-thumb' : ' done');
         btn.setAttribute('aria-label', '播放视频：' + (item.name || ''));
         btn.style.aspectRatio = (item.w && item.h) ? (item.w + ' / ' + item.h) : '16 / 10';
-        btn.innerHTML = '<span class="play" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span>'
+        btn.innerHTML = (hasTh ? '<span class="vscrim"></span>' : '')
+          + '<span class="play" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span>'
           + '<span class="vname">' + esc(item.name || '视频') + '</span>'
           + '<span class="vsub">视频 · ' + fmtSize(item.size) + (item.nick ? ' · ' + esc(item.nick) : '') + '</span>';
+        if (hasTh){
+          var vimg = document.createElement('img');
+          vimg.alt = '';
+          vimg.decoding = 'async';
+          btn.insertBefore(vimg, btn.firstChild);
+          (function(b, im, itm){
+            var vloader = function(){ startUpThumb(b, im, itm); };
+            if (upIO){ b._loadUp = vloader; upIO.observe(b); } else vloader();
+          })(btn, vimg, item);
+        }
         btn.addEventListener('click', function(){ openLbById(item.id); });
       } else {
         btn.className = 'tile up-tile';
@@ -692,6 +787,13 @@
         var loader = function(){ startUpImage(btn, img, item); };
         if (upIO){ btn._loadUp = loader; upIO.observe(btn); } else loader();
       }
+      if (item.hidden || item.reports){
+        btn.classList.toggle('is-hidden', !!item.hidden);
+        var hb = document.createElement('span');
+        hb.className = 'vhide';
+        hb.textContent = (item.hidden ? '已下架' : '') + (item.reports ? (item.hidden ? ' · ' : '') + item.reports + '次举报' : '');
+        btn.appendChild(hb);
+      }
       if (manageMode){
         var del = document.createElement('span');
         del.className = 'up-del';
@@ -708,8 +810,9 @@
     });
   }
 
-  function loadUploads(){
-    fetchRetry(FN_BASE + '/list', {headers: authHeaders(), credentials: 'omit'}, 3)
+  function loadUploads(adminKeyQ){
+    var listUrl = FN_BASE + '/list' + (adminKeyQ ? '?key=' + encodeURIComponent(adminKeyQ) : '');
+    fetchRetry(listUrl, {headers: authHeaders(), credentials: 'omit'}, 3)
       .then(function(r){ return r.json(); })
       .then(function(d){
         uploads = (d && d.items) || [];
@@ -737,6 +840,7 @@
   function stopVideo(){
     try { lbVid.pause(); } catch (e) {}
     lbVid.removeAttribute('src');
+    lbVid.removeAttribute('poster');
     try { lbVid.load(); } catch (e) {}
     lbVid.style.display = 'none';
   }
@@ -746,6 +850,7 @@
     lbCounter.textContent = (i + 1) + ' / ' + ITEMS.length;
     var it = ITEMS[i];
     if (!it) return;
+    lbReport.hidden = !(it.t === 'up');
 
     if (it.t === 'base'){
       stopVideo();
@@ -769,6 +874,9 @@
       lbVid.style.display = 'block';
       lbVid.controls = true;
       lbVid.playsInline = true;
+      var pthumb = thumbCache.get(item.id) || '';
+      lbVid.poster = pthumb;
+      if (!pthumb && item.hasThumb) fetchThumbURL(item).then(function(u){ if (cur === i) lbVid.poster = u; }).catch(function(){});
       var baseText = lbCounter.textContent;
       if (!upCache.has(item.id)) lbCounter.textContent = baseText + ' · 载入视频 0%';
       fetchUploadURL(item, function(loaded, total){
@@ -876,6 +984,7 @@
   var upGo = document.getElementById('upGo');
   var upMsg = document.getElementById('upMsg');
   var upNick = document.getElementById('upNick');
+  var upAgree = document.getElementById('upAgree');
   var picked = [];
   var uploading = false;
 
@@ -957,15 +1066,62 @@
     } else if (en.kind === 'video'){
       var v = document.createElement('video');
       var u = URL.createObjectURL(en.file);
-      v.preload = 'metadata';
+      var finished = false;
+      function finish(){
+        if (finished) return;
+        finished = true;
+        try { var f = grabFrame(v); if (f) en.thumb = f; } catch (e) {}
+        try { URL.revokeObjectURL(u); } catch (e) {}
+        renderPicked();
+      }
+      v.preload = 'auto';
+      v.muted = true;
+      v.playsInline = true;
+      v.setAttribute('playsinline', '');
       v.onloadedmetadata = function(){
         en.w = v.videoWidth || 0; en.h = v.videoHeight || 0;
-        URL.revokeObjectURL(u);
+        var d = isFinite(v.duration) ? v.duration : 0;
+        var seek = d > 3 ? Math.min(1.5, d * 0.15) : (d ? d * 0.25 : 0.1);
+        try { v.currentTime = seek; } catch (e) { finish(); }
         renderPicked();
       };
-      v.onerror = function(){ URL.revokeObjectURL(u); };
+      v.onseeked = finish;
+      v.onerror = function(){ try { URL.revokeObjectURL(u); } catch (e) {} };
+      setTimeout(function(){ if (!finished && v.videoWidth) finish(); }, 4000);
       v.src = u;
     }
+  }
+
+  function grabFrame(v){
+    try {
+      var vw = v.videoWidth || 0, vh = v.videoHeight || 0;
+      if (!vw || !vh) return '';
+      var tw = Math.min(720, vw);
+      var th = Math.max(2, Math.round(vh * tw / vw));
+      var cv = document.createElement('canvas');
+      cv.width = tw; cv.height = th;
+      cv.getContext('2d').drawImage(v, 0, 0, tw, th);
+      var d = cv.toDataURL('image/jpeg', 0.82);
+      return (d && d.indexOf('data:image/jpeg') === 0) ? d : '';
+    } catch (e) { return ''; }
+  }
+
+  function dataURLToBlob(d){
+    var parts = d.split(',');
+    var mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+    var bin = atob(parts[1]);
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], {type: mime});
+  }
+
+  function uploadThumb(id, dataUrl){
+    var blob;
+    try { blob = dataURLToBlob(dataUrl); } catch (e) { return Promise.resolve(null); }
+    if (!blob || blob.size > 500 * 1024) return Promise.resolve(null);
+    return fetchRetry(FN_BASE + '/thumb?id=' + encodeURIComponent(id), {
+      method: 'POST', headers: authHeaders({'Content-Type': 'image/jpeg'}), body: blob, credentials: 'omit'
+    }, 3).then(function(r){ return r.json(); }).then(function(d){ return (d && d.item) || null; });
   }
 
   function refreshGo(){
@@ -973,9 +1129,11 @@
     for (var i = 0; i < picked.length; i++){
       if (!picked[i].err && picked[i].status !== 'done') todo++;
     }
-    upGo.disabled = uploading || todo === 0;
-    upGo.textContent = uploading ? '上传中…' : (todo ? '开始上传 ' + todo + ' 个' : '开始上传');
+    upGo.disabled = uploading || todo === 0 || !upAgree.checked;
+    upGo.textContent = uploading ? '上传中…'
+      : (todo === 0 ? '开始上传' : (upAgree.checked ? '开始上传 ' + todo + ' 个' : '先勾选上面的承诺'));
   }
+  upAgree.addEventListener('change', refreshGo);
 
   function renderPicked(){
     upList.innerHTML = '';
@@ -1088,13 +1246,17 @@
       }, 3);
     }).then(function(r){ return r.json(); }).then(function(data){
       if (!data || !data.item) throw new Error((data && data.error) || '保存失败');
-      en.progress = 1;
-      return data.item;
-    });
+      var item = data.item;
+      if (en.kind === 'video' && en.thumb){
+        return uploadThumb(item.id, en.thumb).then(function(it2){ return it2 || item; }, function(){ return item; });
+      }
+      return item;
+    }).then(function(item){ en.progress = 1; return item; });
   }
 
   upGo.addEventListener('click', function(){
     if (uploading) return;
+    if (!upAgree.checked){ upMsg.textContent = '请先勾选承诺：不传涉黄、血腥暴力、违法违禁内容'; return; }
     var todo = picked.filter(function(e){ return !e.err && e.status !== 'done'; });
     if (!todo.length) return;
 
