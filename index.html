@@ -69,6 +69,12 @@
     transition:opacity .35s ease;
   }
   .tile.done::before{opacity:0; animation:none;}
+  .tile.fail::before{opacity:0; animation:none;}
+  .tile.fail::after{
+    content:"加载失败，点一下重试"; position:absolute; inset:0; z-index:2;
+    display:flex; align-items:center; justify-content:center;
+    font-size:13px; color:#98a0b8; letter-spacing:.05em; line-height:1.5; text-align:center; padding:12px;
+  }
   @keyframes shimmer{from{background-position:190% 0;} to{background-position:-90% 0;}}
   .tile img{position:relative; z-index:1; display:block; width:100%; height:auto; opacity:0; transition:opacity .4s ease;}
   .tile img.loaded{opacity:1;}
@@ -164,23 +170,63 @@
   var lbImg = document.getElementById('lbImg');
   var lbCounter = document.getElementById('lbCounter');
   var cache = new Map();
+  var pending = new Map();
   var tiles = [];
   var cur = -1;
+  var MAX_PARALLEL = 4;
+  var queue = [];
+  var active = 0;
 
   document.getElementById('countNum').textContent = N;
 
   function pad(n){ return n < 10 ? '0' + n : '' + n; }
   function urlOf(i){ return 'img/' + pad(i + 1) + '.b64'; }
-
-  var pending = new Map();
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function pump(){
+    while (active < MAX_PARALLEL && queue.length){
+      (function(job){
+        active++;
+        job[0]().then(function(v){ active--; pump(); job[1](v); },
+                       function(e){ active--; pump(); job[2](e); });
+      })(queue.shift());
+    }
+  }
+  function enqueue(task){
+    return new Promise(function(resolve, reject){
+      queue.push([task, resolve, reject]);
+      pump();
+    });
+  }
+  function fetchText(url){
+    var tries = 0;
+    function attempt(){
+      tries++;
+      return fetch(url).then(function(r){
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      }).then(function(t){
+        if (!t || !t.trim()) throw new Error('empty response');
+        return t;
+      }).catch(function(err){
+        if (tries >= 5) throw err;
+        return sleep(400 * Math.pow(2, tries - 1)).then(attempt);
+      });
+    }
+    return attempt();
+  }
   function load(i){
     if (cache.has(i)) return Promise.resolve(cache.get(i));
     if (pending.has(i)) return pending.get(i);
-    var p = fetch(urlOf(i))
-      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
-      .then(function(t){ return 'data:image/webp;base64,' + t.trim(); })
-      .then(function(u){ cache.set(i, u); pending.delete(i); return u; },
-            function(err){ pending.delete(i); throw err; });
+    var p = enqueue(function(){ return fetchText(urlOf(i)); })
+      .then(function(t){
+        var u = 'data:image/webp;base64,' + t.trim();
+        cache.set(i, u);
+        pending.delete(i);
+        return u;
+      }, function(err){
+        pending.delete(i);
+        throw err;
+      });
     pending.set(i, p);
     return p;
   }
@@ -192,17 +238,31 @@
         loadTile(+e.target.dataset.i);
       }
     });
-  }, { rootMargin: '700px 0px' }) : null;
+  }, { rootMargin: '500px 0px' }) : null;
 
+  function fillTile(i, u){
+    var t = tiles[i];
+    if (!t) return;
+    t.btn.classList.remove('fail');
+    t.img.onload = function(){ t.img.classList.add('loaded'); t.btn.classList.add('done'); };
+    t.img.src = u;
+    if (t.img.complete && t.img.naturalWidth){ t.img.classList.add('loaded'); t.btn.classList.add('done'); }
+  }
   function loadTile(i){
     var t = tiles[i];
     if (!t || t.started) return;
     t.started = true;
     load(i).then(function(u){
-      t.img.onload = function(){ t.img.classList.add('loaded'); t.btn.classList.add('done'); };
-      t.img.src = u;
-      if (t.img.complete && t.img.naturalWidth){ t.img.classList.add('loaded'); t.btn.classList.add('done'); }
-    }).catch(function(){ t.started = false; });
+      fillTile(i, u);
+    }).catch(function(){
+      t.started = false;
+      t.fails = (t.fails || 0) + 1;
+      if (t.fails <= 3){
+        setTimeout(function(){ if (!t.img.classList.contains('loaded')) loadTile(i); }, 2500);
+      } else {
+        t.btn.classList.add('fail');
+      }
+    });
   }
 
   IMGS.forEach(function(dim, i){
@@ -220,7 +280,7 @@
     btn.appendChild(img);
     btn.addEventListener('click', function(){ openLb(i); });
     gallery.appendChild(btn);
-    tiles.push({ btn: btn, img: img, started: false });
+    tiles.push({ btn: btn, img: img, started: false, fails: 0 });
     if (io) io.observe(btn); else loadTile(i);
   });
 
@@ -230,18 +290,20 @@
     lbImg.style.opacity = '0';
     load(i).then(function(u){
       if (cur !== i) return;
+      if (!tiles[i].img.classList.contains('loaded')) fillTile(i, u);
       var done = function(){ lbImg.style.opacity = '1'; };
       lbImg.onload = done;
       lbImg.src = u;
       lbImg.alt = '图片 ' + (i + 1);
       if (lbImg.complete && lbImg.naturalWidth) done();
-    });
+    }).catch(function(){});
   }
   function preload(i){
     if (i < 0 || i >= N) return;
     load(i).then(function(u){ var im = new Image(); im.src = u; }).catch(function(){});
   }
   function openLb(i){
+    loadTile(i);
     showLb(i);
     lb.classList.add('open');
     lb.setAttribute('aria-hidden', 'false');
