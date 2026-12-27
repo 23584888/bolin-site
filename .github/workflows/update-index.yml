@@ -14,12 +14,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Download new index.html
-        run: curl -fsSL "https://aka.doubaocdn.com/s/oDndC5VMTw" -o index.html
+        run: curl -fsSL "https://aka.doubaocdn.com/s/ymgMiR0RlE" -o index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add index.html
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
-          git commit -m "fix: 实况打开自动播放 + 预取提速"
+          git commit -m "fix: 实况播放布局/卡住回退 + 图片旋转全屏 + 箭头自动隐藏"
           git push
