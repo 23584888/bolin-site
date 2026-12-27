@@ -1896,7 +1896,30 @@
     upInput.value = '';
   });
 
+  // 访客票据：网关不传可信 IP，限速/举报去重靠服务端签发的匿名票据（存 localStorage，随 ?tk= 带）
+  var tkValue = '';
+  try { tkValue = localStorage.getItem('bolin_tk') || ''; } catch (e) {}
+  var tkPending = null;
+  function ensureTk(){
+    if (tkValue && /^[0-9a-f]{16}-[0-9a-f]{16}$/.test(tkValue)) return Promise.resolve(tkValue);
+    if (tkPending) return tkPending;
+    tkPending = fetch(FN_BASE + '/ticket', {headers: authHeaders(), credentials: 'omit'}).then(function(r){ return r.json(); }).then(function(d){
+      tkPending = null;
+      if (d && d.ok && d.t){ tkValue = d.t; try { localStorage.setItem('bolin_tk', tkValue); } catch (e) {} }
+      return tkValue;
+    }).catch(function(){ tkPending = null; return tkValue; });
+    return tkPending;
+  }
+  function withTk(url){
+    return ensureTk().then(function(tk){
+      if (!tk) return url;
+      return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'tk=' + encodeURIComponent(tk);
+    });
+  }
   function fetchRetry(url, opts, tries){
+    return withTk(url).then(function(u){ return fetchRetryRaw(u, opts, tries); });
+  }
+  function fetchRetryRaw(url, opts, tries){
     var n = 0;
     function attempt(){
       n++;
