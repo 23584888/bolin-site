@@ -1,0 +1,25 @@
+name: sync-index-once
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-index-once.yml'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch-new-index
+        run: |
+          set -e
+          curl -fsSL "https://aka.doubaocdn.com/s/O8ifUTINDB" -o index.html
+          test "$(md5sum index.html | cut -d' ' -f1)" = "832a5f67c85a525f1c39d216296d3d97"
+          wc -c index.html
+      - name: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git diff --cached --quiet || git commit -m "deploy: 昵称审核规则提示文案"
+          git push
