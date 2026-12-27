@@ -522,7 +522,7 @@
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
-    <p class="up-tip">支持 JPG / PNG / WebP / GIF / AVIF 图片（≤ 25MB）和 MP4 / WebM / MOV 视频（≤ 60MB）。传上去大家都能看到。<br><b>实况照片</b>：把照片和同名的视频一起选上（如 IMG_001.jpg + IMG_001.mov），会自动合成一条「实况」；手机相册里的动态照片（带内嵌视频的 jpg）也能自动识别。<br><b>禁止上传涉黄、血腥暴力、违法违规内容</b>：违规词会被直接拦截，被举报多次的投稿会自动下架。</p>
+    <p class="up-tip">支持 JPG / PNG / WebP / GIF / AVIF 图片（≤ 25MB）和 MP4 / WebM / MOV 视频（≤ 60MB）。传上去大家都能看到。<br><b>实况照片</b>：把照片和同名的视频一起选上（如 IMG_001.jpg + IMG_001.mov），会自动合成一条「实况」；手机相册里的动态照片（带内嵌视频的 jpg）也能自动识别。<br><b>禁止上传涉黄、血腥暴力、违法违规内容</b>：违规词会被直接拦截；同一访客对每条投稿只能举报一次，被 3 个不同访客举报会先暂挂待审核，5 分钟复核没问题自动放回。</p>
     <label class="up-pick">
       <input id="upInput" type="file" accept="image/*,video/*" multiple>
       <span>＋ 选择图片或视频</span>
@@ -661,9 +661,9 @@
           if (thumbCache.has(item.id)){ try { URL.revokeObjectURL(thumbCache.get(item.id)); } catch (e) {} thumbCache.delete(item.id); }
           closeLb();
           loadUploads(manageMode ? adminKey : '');
-          alert('已收到举报，这条投稿已下架');
+          alert(d && d.pending ? '已收到举报，这条投稿先暂挂待审核（5 分钟复核期，没问题会自动放回）' : '已收到举报，这条投稿已下架');
         } else {
-          alert('已收到举报，感谢！被举报满 ' + 3 + ' 次会自动下架');
+          alert('已收到举报，感谢！满 ' + 3 + ' 个不同访客举报才会暂挂审核');
         }
       })
       .catch(function(err){ alert((err && err.message) || '举报失败，稍后再试'); });
@@ -1082,7 +1082,7 @@
         hb.textContent = (item.hidden ? '已下架' : '') + (item.reports ? (item.hidden ? ' · ' : '') + item.reports + '次举报' : '');
         btn.appendChild(hb);
         if (item.hidden){
-          hb.textContent = '已下架 · 点此恢复'; hb.style.pointerEvents = 'auto';
+          hb.textContent = (item.pending ? '待审核中' : '已下架') + (item.reports ? ' · ' + item.reports + '次举报' : '') + ' · 点此放回'; hb.style.pointerEvents = 'auto';
           hb.addEventListener('click', function(e){
             e.stopPropagation();
             fetchRetry(FN_BASE + '/restore?id=' + encodeURIComponent(item.id) + '&key=' + encodeURIComponent(adminKey), {method: 'POST', headers: authHeaders(), credentials: 'omit'}, 2)
