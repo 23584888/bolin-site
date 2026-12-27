@@ -1,0 +1,25 @@
+name: sync-index-once
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-index-once.yml'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch-new-index
+        run: |
+          set -e
+          curl -fsSL "https://aka.doubaocdn.com/s/EAOoBg63gV" -o index.html
+          test "$(md5sum index.html | cut -d' ' -f1)" = "c159a4aa89cc7c04b0f832b3f735a595"
+          wc -c index.html
+      - name: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git diff --cached --quiet || git commit -m "deploy: 首页接入访客票据（限速/举报去重）"
+          git push
