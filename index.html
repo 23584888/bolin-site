@@ -295,7 +295,7 @@
   .lb.open{opacity:1; visibility:visible;}
   .lb-stage{
     position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-    padding:54px 10px 24px;
+    padding:54px 10px 24px; overflow:hidden;
   }
   .lb-stage img{
     max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain;
@@ -308,16 +308,36 @@
     object-fit:contain;
     border-radius:6px; box-shadow:0 24px 80px rgba(0,0,0,.55); background:#000;
   }
+  .lb-stage img,.lb-stage video{
+    transform-origin:center center; will-change:transform;
+    -webkit-user-select:none; user-select:none; touch-action:none;
+  }
+  .lb-stage.dragging img,.lb-stage.dragging video{cursor:grabbing;}
   .lb-stage.has-video{padding:54px 0 calc(70px + env(safe-area-inset-bottom));}
   .lb-stage.has-video video{border-radius:0; box-shadow:none;}
+  .lb-zoom{
+    position:absolute; z-index:4; top:calc(10px + env(safe-area-inset-top)); left:8px;
+    display:flex; align-items:center; gap:1px; padding:2px;
+    border-radius:999px; background:rgba(255,255,255,.12);
+    backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+  }
+  .lb-zoom button{
+    width:32px; height:32px; padding:0; border:0; border-radius:50%;
+    background:transparent; color:#fff; font-family:inherit; font-size:19px; line-height:1;
+    display:flex; align-items:center; justify-content:center; cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .lb-zoom button:active{background:rgba(255,255,255,.2);}
+  .lb-zoom .lb-zoom-val{width:auto; min-width:42px; padding:0 3px; font-size:11px; letter-spacing:.02em; color:rgba(255,255,255,.9); font-variant-numeric:tabular-nums;}
   .lb-top{
     position:absolute; z-index:2; top:0; left:0; right:0;
     display:flex; align-items:center; justify-content:center;
     height:calc(48px + env(safe-area-inset-top));
     padding-top:env(safe-area-inset-top);
+    padding-left:124px; padding-right:60px;
     pointer-events:none;
   }
-  .lb-counter{font-size:14px; letter-spacing:.12em; color:rgba(255,255,255,.78); font-variant-numeric:tabular-nums;}
+  .lb-counter{min-width:0; max-width:100%; font-size:14px; letter-spacing:.12em; color:rgba(255,255,255,.78); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .lb-btn{
     position:absolute; z-index:3;
     display:flex; align-items:center; justify-content:center;
@@ -333,7 +353,10 @@
   .lb-close{top:calc(10px + env(safe-area-inset-top)); right:12px;}
   .lb-prev{left:10px; top:50%; transform:translateY(-50%);}
   .lb-next{right:10px; top:50%; transform:translateY(-50%);}
+  .lb-prev,.lb-next{transition:opacity .2s ease, background .2s ease, transform .2s ease;}
   .lb-prev:active,.lb-next:active{transform:translateY(-50%) scale(.93);}
+  .lb.video-playing .lb-prev,.lb.video-playing .lb-next,
+  .lb.zoomed .lb-prev,.lb.zoomed .lb-next{opacity:0; pointer-events:none;}
   @media (max-width:420px){
     .lb-prev,.lb-next{width:40px; height:40px;}
     .lb-prev{left:6px;} .lb-next{right:6px;}
@@ -470,6 +493,11 @@
 
 <div class="lb" id="lb" aria-hidden="true" role="dialog" aria-modal="true" aria-label="查看大图">
   <div class="lb-top"><span class="lb-counter" id="lbCounter"></span></div>
+  <div class="lb-zoom" id="lbZoom" aria-label="缩放控制">
+    <button id="lbZoomOut" type="button" aria-label="缩小">−</button>
+    <button id="lbZoomVal" class="lb-zoom-val" type="button" aria-label="恢复原始大小">100%</button>
+    <button id="lbZoomIn" type="button" aria-label="放大">＋</button>
+  </div>
   <button class="lb-btn lb-close" id="lbClose" type="button" aria-label="关闭">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
   </button>
@@ -572,6 +600,7 @@
   var topPeriod = 'm';   // w 周榜 | m 月榜 | y 年榜 | l 总榜
   var curLive = null;    // 当前灯的实况视频信息 {id, size, type}
   var livePlaying = false;
+  var liveSeq = 0;       // 防止切换条目后旧的实况下载回调串台
   var likeBusy = false;
   var cmtCounts = {};    // id -> 评论数
   var curComments = [];
@@ -672,6 +701,9 @@
   var lbImg = document.getElementById('lbImg');
   var lbVid = document.getElementById('lbVid');
   var lbCounter = document.getElementById('lbCounter');
+  var lbZoomOut = document.getElementById('lbZoomOut');
+  var lbZoomIn = document.getElementById('lbZoomIn');
+  var lbZoomVal = document.getElementById('lbZoomVal');
 
   document.getElementById('countNum').textContent = N0;
 
@@ -828,31 +860,69 @@
     }
     if (upCache.has(key)) return Promise.resolve(upCache.get(key));
     if (upPending.has(key)) return upPending.get(key);
+    var total = Math.max(0, Number(item.size) || 0);
+    if (total <= 0){
+      var u0 = URL.createObjectURL(new Blob([], {type: item.type || 'application/octet-stream'}));
+      upCache.set(key, u0);
+      upProgCbs.delete(key);
+      return Promise.resolve(u0);
+    }
+    var totalChunks = Math.ceil(total / DL_CHUNK);
+    var maxParallel = 4;
     var parts = [];
     var loaded = 0;
-    function next(start){
-      if (start >= item.size){
-        var u = URL.createObjectURL(new Blob(parts, {type: item.type || 'application/octet-stream'}));
-        upCache.set(key, u);
-        upProgCbs.delete(key);
-        return u;
+    var nextIdx = 0;
+    var active = 0;
+    var settled = false;
+    var p = new Promise(function(resolve, reject){
+      function finish(){
+        if (settled || active > 0 || nextIdx < totalChunks) return;
+        settled = true;
+        var blobParts = [];
+        for (var i = 0; i < totalChunks; i++) if (parts[i]) blobParts.push(parts[i]);
+        try {
+          var u = URL.createObjectURL(new Blob(blobParts, {type: item.type || 'application/octet-stream'}));
+          upCache.set(key, u);
+          upProgCbs.delete(key);
+          resolve(u);
+        } catch (e) {
+          reject(e);
+        }
       }
-      var end = Math.min(start + DL_CHUNK, item.size) - 1;
-      return fetch(FN_BASE + '/file?id=' + encodeURIComponent(item.id) + keyFor(item), {
-        headers: authHeaders({'Range': 'bytes=' + start + '-' + end}),
-        credentials: 'omit'
-      }).then(function(r){
-        if (r.status !== 206 && r.status !== 200) throw new Error('HTTP ' + r.status);
-        return r.arrayBuffer();
-      }).then(function(ab){
-        if (!ab.byteLength) throw new Error('empty');
-        parts.push(ab);
-        loaded += ab.byteLength;
-        notifyProg(key, loaded, item.size);
-        return next(start + ab.byteLength);
-      });
-    }
-    var p = Promise.resolve().then(function(){ return next(0); }).then(function(u){
+      function launch(){
+        if (settled) return;
+        while (active < maxParallel && nextIdx < totalChunks){
+          var idx = nextIdx++;
+          var start = idx * DL_CHUNK;
+          var end = Math.min(start + DL_CHUNK, total) - 1;
+          active++;
+          fetchChunk(idx, start, end);
+        }
+        finish();
+      }
+      function fetchChunk(idx, start, end){
+        fetch(FN_BASE + '/file?id=' + encodeURIComponent(item.id) + keyFor(item), {
+          headers: authHeaders({'Range': 'bytes=' + start + '-' + end}),
+          credentials: 'omit'
+        }).then(function(r){
+          if (r.status !== 206 && r.status !== 200) throw new Error('HTTP ' + r.status);
+          return r.arrayBuffer();
+        }).then(function(ab){
+          if (settled) return;
+          if (!ab.byteLength) throw new Error('empty');
+          parts[idx] = ab;
+          loaded += ab.byteLength;
+          active--;
+          notifyProg(key, Math.min(loaded, total), total);
+          launch();
+        }).catch(function(e){
+          if (settled) return;
+          settled = true;
+          reject(e);
+        });
+      }
+      launch();
+    }).then(function(u){
       upPending.delete(key);
       return u;
     }, function(e){
@@ -1162,12 +1232,98 @@
     return it.t === 'base' ? ('b' + pad(it.i + 1)) : (it.item ? it.item.id : '');
   }
 
+  /* ---- 灯箱缩放 / 拖动（图片、视频、实况通用） ---- */
+  var zoomState = {scale: 1, x: 0, y: 0};
+  var ZOOM_MIN = 1, ZOOM_MAX = 4;
+
+  function zoomMediaEl(){
+    return (stageEl.classList.contains('has-video') && lbVid.style.display !== 'none') ? lbVid : lbImg;
+  }
+  function zoomGeom(){
+    var r = stageEl.getBoundingClientRect();
+    var cs = window.getComputedStyle(stageEl);
+    var pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0;
+    var pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
+    var w = Math.max(1, r.width - pl - pr), h = Math.max(1, r.height - pt - pb);
+    return {cx: r.left + pl + w / 2, cy: r.top + pt + h / 2, w: w, h: h};
+  }
+  function clampZoomVal(v){
+    return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v));
+  }
+  function clampPan(){
+    var el = zoomMediaEl();
+    if (!el) return;
+    if (zoomState.scale <= 1.001){ zoomState.scale = 1; zoomState.x = 0; zoomState.y = 0; return; }
+    var g = zoomGeom();
+    var baseW = el.offsetWidth || 1, baseH = el.offsetHeight || 1;
+    var maxX = Math.max(0, (baseW * zoomState.scale - g.w) / 2);
+    var maxY = Math.max(0, (baseH * zoomState.scale - g.h) / 2);
+    if (zoomState.x > maxX) zoomState.x = maxX;
+    if (zoomState.x < -maxX) zoomState.x = -maxX;
+    if (zoomState.y > maxY) zoomState.y = maxY;
+    if (zoomState.y < -maxY) zoomState.y = -maxY;
+  }
+  function paintZoom(){
+    var el = zoomMediaEl();
+    if (el){
+      if (zoomState.scale <= 1.001 && !zoomState.x && !zoomState.y){
+        el.style.transform = '';
+      } else {
+        el.style.transform = 'translate3d(' + zoomState.x.toFixed(2) + 'px,' + zoomState.y.toFixed(2) + 'px,0) scale(' + zoomState.scale.toFixed(4) + ')';
+      }
+    }
+    lb.classList.toggle('zoomed', zoomState.scale > 1.01);
+    if (lbZoomVal) lbZoomVal.textContent = Math.round(zoomState.scale * 100) + '%';
+  }
+  function resetZoom(){
+    zoomState.scale = 1; zoomState.x = 0; zoomState.y = 0;
+    lbImg.style.transform = '';
+    lbVid.style.transform = '';
+    lb.classList.remove('zoomed');
+    if (lbZoomVal) lbZoomVal.textContent = '100%';
+  }
+  function zoomAtPoint(newScale, clientX, clientY){
+    var el = zoomMediaEl();
+    if (!el || el.style.display === 'none' || !el.offsetWidth) return;
+    var g = zoomGeom();
+    var old = zoomState.scale;
+    newScale = clampZoomVal(newScale);
+    var ux = ((clientX - g.cx) - zoomState.x) / old;
+    var uy = ((clientY - g.cy) - zoomState.y) / old;
+    zoomState.scale = newScale;
+    if (newScale <= 1.001){
+      zoomState.scale = 1; zoomState.x = 0; zoomState.y = 0;
+    } else {
+      zoomState.x = (clientX - g.cx) - newScale * ux;
+      zoomState.y = (clientY - g.cy) - newScale * uy;
+      clampPan();
+    }
+    paintZoom();
+  }
+  function zoomBy(f){
+    var s = clampZoomVal(zoomState.scale * f);
+    if (s <= 1.001){ zoomState.scale = 1; zoomState.x = 0; zoomState.y = 0; paintZoom(); return; }
+    zoomState.scale = s;
+    clampPan();
+    paintZoom();
+  }
+  function toggleZoomAt(clientX, clientY){
+    if (zoomState.scale > 1.01) resetZoom();
+    else zoomAtPoint(2.5, clientX, clientY);
+  }
+
+  lbZoomIn.addEventListener('click', function(e){ e.stopPropagation(); zoomBy(1.5); });
+  lbZoomOut.addEventListener('click', function(e){ e.stopPropagation(); zoomBy(1 / 1.5); });
+  lbZoomVal.addEventListener('click', function(e){ e.stopPropagation(); resetZoom(); });
+
   function stopVideo(){
     try { lbVid.pause(); } catch (e) {}
     lbVid.removeAttribute('src');
     lbVid.removeAttribute('poster');
+    lbVid.muted = false;
     try { lbVid.load(); } catch (e) {}
     lbVid.style.display = 'none';
+    lb.classList.remove('video-playing');
   }
 
   function liveBtnIdle(){
@@ -1176,13 +1332,63 @@
     lbLive.classList.remove('liked');
   }
   function stopLive(){
-    if (!livePlaying) return;
+    liveSeq++;
     liveBtnIdle();
     stopVideo();
     stageEl.classList.remove('has-video');
     lbFull.hidden = true;
     lbImg.style.display = '';
     lbImg.style.opacity = '1';
+    resetZoom();
+  }
+
+  // 实况：打开灯箱后直接自动播放；加载期间先保留静态图，拿到视频再无缝切过去
+  function startLive(){
+    if (cur < 0) return;
+    var it = ITEMS[cur];
+    if (!it || it.t !== 'up' || !it.item || it.item.kind !== 'image' || !curLive || !curLive.id) return;
+    var item = it.item;
+    var myCur = cur;
+    var liveObj = {id: curLive.id, size: curLive.size || 0, type: curLive.type || 'video/mp4'};
+    var seq = ++liveSeq;
+    livePlaying = true;
+    lbLive.innerHTML = '<span>◎</span> 实况加载中…';
+    lbLive.classList.add('liked');
+    var poster = thumbCache.get(item.id) || '';
+    fetchUploadURL(liveObj).then(function(u){
+      if (seq !== liveSeq || !livePlaying || cur !== myCur) return;
+      var now = ITEMS[cur];
+      if (!now || now.item !== item) return;
+      lbVid.style.display = 'block';
+      lbImg.style.display = 'none';
+      lbVid.controls = false;
+      lbVid.loop = true;
+      lbVid.playsInline = true;
+      lbVid.muted = false;
+      lbVid.poster = poster || '';
+      lbVid.src = u;
+      stageEl.classList.add('has-video');
+      lbFull.hidden = false;
+      resetZoom();
+      lbLive.innerHTML = '<span>⏹</span> 收起实况';
+      var p = lbVid.play();
+      if (p && p.catch) p.catch(function(){
+        if (seq !== liveSeq || !livePlaying || cur !== myCur) return;
+        lbVid.muted = true;
+        var p2 = lbVid.play();
+        if (p2 && p2.catch) p2.catch(function(){});
+      });
+    }).catch(function(){
+      if (seq !== liveSeq || cur !== myCur) return;
+      livePlaying = false;
+      stopVideo();
+      stageEl.classList.remove('has-video');
+      lbFull.hidden = true;
+      lbLive.innerHTML = '<span>◎</span> 看实况';
+      lbLive.classList.remove('liked');
+      lbImg.style.display = '';
+      lbImg.style.opacity = '1';
+    });
   }
 
   function showLb(i){
@@ -1197,6 +1403,7 @@
     lbLive.hidden = true;
     lbFull.hidden = true;
     stageEl.classList.remove('has-video');
+    resetZoom();
 
     // 点赞 / 评论 按钮状态
     var pid = pidOf(it);
@@ -1233,6 +1440,7 @@
       lbVid.controls = true;
       lbVid.loop = true;
       lbVid.playsInline = true;
+      lbVid.muted = false;
       lbFull.hidden = false;
       stageEl.classList.add('has-video');
       var pthumb = thumbCache.get(item.id) || '';
@@ -1249,7 +1457,12 @@
         lbCounter.textContent = baseText;
         lbVid.src = u;
         var p = lbVid.play();
-        if (p && p.catch) p.catch(function(){});
+        if (p && p.catch) p.catch(function(){
+          if (cur !== i) return;
+          lbVid.muted = true;
+          var p2 = lbVid.play();
+          if (p2 && p2.catch) p2.catch(function(){});
+        });
       }).catch(function(){
         if (cur === i) lbCounter.textContent = baseText + ' · 加载失败';
       });
@@ -1262,11 +1475,15 @@
       fetchUploadURL(item).then(function(u){
         if (cur !== i) return;
         lbCounter.textContent = base;
-        lbImg.onload = function(){ lbImg.style.opacity = '1'; };
+        lbImg.onload = function(){
+          lbImg.style.opacity = '1';
+          if (cur === i && stageEl.classList.contains('has-video')) lbVid.poster = u;
+        };
         lbImg.src = u;
         lbImg.alt = item.name || '投稿图片';
         if (lbImg.complete && lbImg.naturalWidth) lbImg.style.opacity = '1';
       }).catch(function(){});
+      if (curLive) startLive();
     }
   }
 
@@ -1341,19 +1558,204 @@
     else if (e.key === 'ArrowRight') step(1);
   });
 
-  var tx = 0, ty = 0, tt = 0, tsTarget = null;
+  /* ---- 灯箱手势：双指缩放、双击放大、放大后拖动、未放大左右切换 ---- */
+  var gesture = null;
+  var pinchStart = null;
+  var lastTapAt = 0, lastTapX = 0, lastTapY = 0, lastTouchAt = 0;
+
+  function touchDist(a, b){
+    var dx = a.clientX - b.clientX, dy = a.clientY - b.clientY;
+    return Math.sqrt(dx * dx + dy * dy) || 1;
+  }
+  function touchMid(a, b){
+    return {x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2};
+  }
+  function isLbControl(t){
+    return !!(t && t.closest && t.closest('button, .lb-bar, .lb-zoom, .lb-top'));
+  }
+  function isMediaTarget(t){
+    return t === lbImg || t === lbVid;
+  }
+  function canZoomMedia(){
+    var el = zoomMediaEl();
+    return !!(el && el.style.display !== 'none' && el.offsetWidth > 0);
+  }
+  function clearDragClass(){
+    stageEl.classList.remove('dragging');
+  }
+  function checkDoubleTap(e, g){
+    if (!g || !e.changedTouches || e.changedTouches.length !== 1) return false;
+    var t = e.changedTouches[0];
+    var now = Date.now();
+    if (isMediaTarget(g.target) && !g.moved && now - g.startAt < 330){
+      if (lastTapAt && now - lastTapAt < 330 && Math.abs(t.clientX - lastTapX) < 32 && Math.abs(t.clientY - lastTapY) < 32){
+        lastTapAt = 0;
+        if (e.cancelable) e.preventDefault();
+        toggleZoomAt(t.clientX, t.clientY);
+        return true;
+      }
+      lastTapAt = now; lastTapX = t.clientX; lastTapY = t.clientY;
+    }
+    return false;
+  }
+
   lb.addEventListener('touchstart', function(e){
+    lastTouchAt = Date.now();
+    if (cur < 0 || isLbControl(e.target)){ gesture = null; return; }
+    if (e.touches.length === 2){
+      if (!isMediaTarget(e.target) && e.target !== stageEl){ gesture = null; return; }
+      if (!canZoomMedia()){ gesture = null; return; }
+      if (e.cancelable) e.preventDefault();
+      var t0 = e.touches[0], t1 = e.touches[1];
+      var mid = touchMid(t0, t1);
+      var g = zoomGeom();
+      pinchStart = {
+        dist: touchDist(t0, t1),
+        scale: zoomState.scale,
+        baseX: ((mid.x - g.cx) - zoomState.x) / zoomState.scale,
+        baseY: ((mid.y - g.cy) - zoomState.y) / zoomState.scale,
+        cx: g.cx, cy: g.cy
+      };
+      gesture = {mode: 'pinch', moved: true, target: e.target};
+      return;
+    }
     if (e.touches.length !== 1) return;
-    tsTarget = e.target;
-    tx = e.touches[0].clientX; ty = e.touches[0].clientY; tt = Date.now();
-  }, { passive: true });
+    var t = e.touches[0];
+    var zoomed = zoomState.scale > 1.01;
+    gesture = {
+      mode: zoomed && isMediaTarget(e.target) ? 'pan' : 'swipe',
+      startX: t.clientX, startY: t.clientY,
+      startAt: Date.now(), target: e.target,
+      moved: false, edge: (t.clientX < 28 || t.clientX > window.innerWidth - 28),
+      offX: zoomState.x, offY: zoomState.y
+    };
+  }, { passive: false });
+
+  lb.addEventListener('touchmove', function(e){
+    if (!gesture || cur < 0) return;
+    if (gesture.mode === 'pinch'){
+      if (e.touches.length < 2 || !pinchStart) return;
+      if (e.cancelable) e.preventDefault();
+      var t0 = e.touches[0], t1 = e.touches[1];
+      var d = touchDist(t0, t1);
+      var mid = touchMid(t0, t1);
+      var ns = clampZoomVal(pinchStart.scale * d / pinchStart.dist);
+      zoomState.scale = ns;
+      if (ns <= 1.001){
+        zoomState.scale = 1; zoomState.x = 0; zoomState.y = 0;
+      } else {
+        zoomState.x = (mid.x - pinchStart.cx) - ns * pinchStart.baseX;
+        zoomState.y = (mid.y - pinchStart.cy) - ns * pinchStart.baseY;
+        clampPan();
+      }
+      paintZoom();
+      return;
+    }
+    if (e.touches.length !== 1) return;
+    var t = e.touches[0];
+    if (gesture.mode === 'pan'){
+      var dx = t.clientX - gesture.startX, dy = t.clientY - gesture.startY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3){
+        gesture.moved = true;
+        if (e.cancelable) e.preventDefault();
+        stageEl.classList.add('dragging');
+      }
+      if (gesture.moved){
+        zoomState.x = gesture.offX + dx;
+        zoomState.y = gesture.offY + dy;
+        clampPan();
+        paintZoom();
+      }
+      return;
+    }
+    if (gesture.mode === 'swipe'){
+      var sdx = t.clientX - gesture.startX, sdy = t.clientY - gesture.startY;
+      if (Math.abs(sdx) > 8 || Math.abs(sdy) > 8) gesture.moved = true;
+    }
+  }, { passive: false });
+
   lb.addEventListener('touchend', function(e){
-    if (e.changedTouches.length !== 1 || cur < 0) return;
-    if (tsTarget === lbVid) return;
-    var dx = e.changedTouches[0].clientX - tx;
-    var dy = e.changedTouches[0].clientY - ty;
-    if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.2 && Date.now() - tt < 600) step(dx < 0 ? 1 : -1);
-  }, { passive: true });
+    if (!gesture || cur < 0) return;
+    var g = gesture;
+    clearDragClass();
+    if (g.mode === 'pinch'){
+      if (e.touches.length === 0){
+        gesture = null;
+      } else if (e.touches.length === 1){
+        var t = e.touches[0];
+        gesture = {mode: 'pan', startX: t.clientX, startY: t.clientY, startAt: Date.now(), target: g.target, moved: true, edge: false, offX: zoomState.x, offY: zoomState.y};
+      }
+      return;
+    }
+    if (e.changedTouches.length !== 1){ gesture = null; return; }
+    if (g.mode === 'pan'){
+      if (e.touches.length === 0){
+        checkDoubleTap(e, g);
+        gesture = null;
+      }
+      return;
+    }
+    gesture = null;
+    if (checkDoubleTap(e, g)) return;
+    if (e.touches.length !== 0) return;
+    var c = e.changedTouches[0];
+    var dx = c.clientX - g.startX, dy = c.clientY - g.startY;
+    var dt = Date.now() - g.startAt;
+    if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.2 && dt < 600 && zoomState.scale <= 1.01){
+      if (g.target === lbVid && !g.edge) return;
+      if (e.cancelable) e.preventDefault();
+      step(dx < 0 ? 1 : -1);
+    }
+  }, { passive: false });
+
+  lb.addEventListener('touchcancel', function(){
+    gesture = null; pinchStart = null; clearDragClass();
+  });
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function(ev){
+    lb.addEventListener(ev, function(e){ if (cur >= 0) e.preventDefault(); }, { passive: false });
+  });
+
+  // 电脑端：滚轮缩放、图片放大后拖动、双击放大
+  lb.addEventListener('wheel', function(e){
+    if (!lb.classList.contains('open')) return;
+    if (!(e.target === lbImg || e.target === lbVid || e.target === stageEl)) return;
+    e.preventDefault();
+    zoomAtPoint(zoomState.scale * (e.deltaY < 0 ? 1.25 : 0.8), e.clientX, e.clientY);
+  }, { passive: false });
+
+  var mousePan = null;
+  lb.addEventListener('mousedown', function(e){
+    if (e.button !== 0 || !lb.classList.contains('open') || zoomState.scale <= 1.01) return;
+    if (e.target !== lbImg) return;
+    e.preventDefault();
+    mousePan = {x: e.clientX, y: e.clientY, offX: zoomState.x, offY: zoomState.y};
+  });
+  window.addEventListener('mousemove', function(e){
+    if (!mousePan) return;
+    stageEl.classList.add('dragging');
+    zoomState.x = mousePan.offX + e.clientX - mousePan.x;
+    zoomState.y = mousePan.offY + e.clientY - mousePan.y;
+    clampPan();
+    paintZoom();
+  });
+  window.addEventListener('mouseup', function(){
+    if (!mousePan) return;
+    mousePan = null;
+    clearDragClass();
+  });
+  function handleDbl(e){
+    if (Date.now() - lastTouchAt < 700) return;
+    if (!isMediaTarget(e.target)) return;
+    e.preventDefault();
+    toggleZoomAt(e.clientX, e.clientY);
+  }
+  lbImg.addEventListener('dblclick', handleDbl);
+  lbVid.addEventListener('dblclick', handleDbl);
+  window.addEventListener('resize', function(){
+    if (!lb.classList.contains('open')) return;
+    clampPan();
+    paintZoom();
+  });
 
   /* ================= 点赞 / 评论 / 实况 ================= */
   var cmtModal = document.getElementById('cmtModal');
@@ -1402,6 +1804,11 @@
     });
   });
 
+  // 视频播放时隐藏左右切换箭头，暂停后恢复
+  lbVid.addEventListener('play', function(){ lb.classList.add('video-playing'); });
+  lbVid.addEventListener('pause', function(){ lb.classList.remove('video-playing'); });
+  lbVid.addEventListener('ended', function(){ lb.classList.remove('video-playing'); });
+
   // 全屏按钮：能真全屏看视频 / 实况
   lbFull.addEventListener('click', function(e){
     e.stopPropagation();
@@ -1423,40 +1830,14 @@
     } catch (err) {}
   });
 
-  // 实况：点「看实况」循环播放，再点一下回到静态图片
+  // 实况：打开灯箱后自动循环播放，点「收起实况」可以回到静态图片
   lbLive.addEventListener('click', function(e){
     e.stopPropagation();
     if (cur < 0) return;
     var it = ITEMS[cur];
-    if (!it || it.t !== 'up' || it.item.kind !== 'image' || !curLive || !curLive.id) return;
+    if (!it || it.t !== 'up' || !it.item || it.item.kind !== 'image' || !curLive || !curLive.id) return;
     if (livePlaying){ stopLive(); return; }
-    var item = it.item;
-    var liveObj = {id: curLive.id, size: curLive.size || 0, type: curLive.type || 'video/mp4'};
-    livePlaying = true;
-    lbLive.innerHTML = '<span>⏹</span> 收起实况';
-    lbLive.classList.add('liked');
-    lbFull.hidden = false;
-    stageEl.classList.add('has-video');
-    stopVideo();
-    fetchUploadURL(liveObj).then(function(u){
-      var now = ITEMS[cur];
-      if (!livePlaying || !now || now.item !== item){ return; }
-      lbImg.style.display = 'none';
-      lbVid.style.display = 'block';
-      lbVid.controls = false;
-      lbVid.loop = true;
-      lbVid.playsInline = true;
-      lbVid.muted = false;
-      lbVid.poster = '';
-      lbVid.src = u;
-      var p = lbVid.play();
-      if (p && p.catch) p.catch(function(){});
-    }).catch(function(){
-      liveBtnIdle();
-      stageEl.classList.remove('has-video');
-      lbFull.hidden = true;
-      lbImg.style.display = '';
-    });
+    startLive();
   });
 
   /* ---- 评论区 ---- */
