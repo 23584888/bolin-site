@@ -934,6 +934,26 @@
     return p;
   }
 
+  // 实况视频提前预取：用户点开时已经有现成 blob，可以在点击事件里同步 play()，避免手机浏览器拦截自动播放
+  var livePrefetchQueue = [];
+  var livePrefetchBusy = false;
+  function queueLivePrefetch(liveObj){
+    if (!liveObj || !liveObj.id || !(liveObj.size > 0)) return;
+    if (liveObj.size > 30 * 1024 * 1024) return; // 太大的不预取，点开时再下
+    if (upCache.has(liveObj.id) || upPending.has(liveObj.id)) return;
+    for (var i = 0; i < livePrefetchQueue.length; i++) if (livePrefetchQueue[i].id === liveObj.id) return;
+    livePrefetchQueue.push({id: liveObj.id, size: liveObj.size, type: liveObj.type || 'video/mp4'});
+    pumpLivePrefetch();
+  }
+  function pumpLivePrefetch(){
+    if (livePrefetchBusy || !livePrefetchQueue.length) return;
+    var lv = livePrefetchQueue.shift();
+    if (upCache.has(lv.id) || upPending.has(lv.id)){ pumpLivePrefetch(); return; }
+    livePrefetchBusy = true;
+    var done = function(){ livePrefetchBusy = false; pumpLivePrefetch(); };
+    fetchUploadURL(lv).then(done, done);
+  }
+
   function rebuildItems(){
     ITEMS = uploads.map(function(it){ return {t: 'up', item: it}; })
       .concat(IMGS.map(function(dim, i){ return {t: 'base', i: i, w: dim[0], h: dim[1]}; }));
@@ -1069,6 +1089,7 @@
         else img.src = PH_EMPTY;
       } else {
         (c.up.hasThumb ? fetchThumbURL(c.up) : fetchUploadURL(c.up)).then(function(u){ img.src = u; }).catch(function(){ img.src = PH_EMPTY; });
+        if (c.up.live && c.up.live.id) queueLivePrefetch(c.up.live);
       }
     });
   }
@@ -1136,7 +1157,10 @@
           if (btn.classList.contains('fail')){ startUpImage(btn, img, item); return; }
           openLbById(item.id);
         });
-        var loader = function(){ (item.hasThumb ? startUpThumb : startUpImage)(btn, img, item); };
+        var loader = function(){
+          (item.hasThumb ? startUpThumb : startUpImage)(btn, img, item);
+          if (item.live && item.live.id) queueLivePrefetch(item.live);
+        };
         if (upIO){ btn._loadUp = loader; upIO.observe(btn); } else loader();
       }
       if (item.liveId || item.live){
@@ -1323,6 +1347,7 @@
     lbVid.muted = false;
     try { lbVid.load(); } catch (e) {}
     lbVid.style.display = 'none';
+    lbVid.style.opacity = '1';
     lb.classList.remove('video-playing');
   }
 
@@ -1342,6 +1367,54 @@
     resetZoom();
   }
 
+  function resetLiveButton(){
+    livePlaying = false;
+    stopVideo();
+    stageEl.classList.remove('has-video');
+    lbFull.hidden = true;
+    lbImg.style.display = '';
+    lbImg.style.opacity = '1';
+    lbLive.innerHTML = '<span>◎</span> 看实况';
+    lbLive.classList.remove('liked');
+  }
+
+  // 真正把实况视频接到 video 上并播放；cached 命中时这一步在点击事件里同步执行
+  function attachLiveVideo(u, seq, myCur, item){
+    if (seq !== liveSeq || !livePlaying || cur !== myCur) return;
+    var now = ITEMS[cur];
+    if (!now || now.item !== item) return;
+    var poster = upCache.get(item.id) || thumbCache.get(item.id) || '';
+    lbVid.style.display = 'block';
+    lbVid.style.opacity = '0';           // 先透明留在布局里，等 playing 再露出，避免黑屏
+    lbImg.style.display = '';            // 静态图先顶着
+    lbVid.controls = false;
+    lbVid.loop = true;
+    lbVid.playsInline = true;
+    lbVid.muted = false;
+    lbVid.poster = poster;
+    lbVid.src = u;
+    stageEl.classList.add('has-video');
+    lbFull.hidden = false;
+    resetZoom();
+    lbLive.innerHTML = '<span>⏹</span> 收起实况';
+    var fail = function(){
+      if (seq !== liveSeq || !livePlaying || cur !== myCur) return;
+      resetLiveButton();
+    };
+    var tryMuted = function(){
+      if (seq !== liveSeq || !livePlaying || cur !== myCur) return;
+      lbVid.muted = true;
+      try {
+        var p2 = lbVid.play();
+        if (p2 && p2.catch) p2.catch(function(){ fail(); });
+      } catch (err) { fail(); }
+    };
+    try {
+      var p = lbVid.play();
+      if (p && p.catch) p.catch(tryMuted);
+    } catch (err) { tryMuted(); }
+  }
+
   // 实况：打开灯箱后直接自动播放；加载期间先保留静态图，拿到视频再无缝切过去
   function startLive(){
     if (cur < 0) return;
@@ -1354,40 +1427,13 @@
     livePlaying = true;
     lbLive.innerHTML = '<span>◎</span> 实况加载中…';
     lbLive.classList.add('liked');
-    var poster = thumbCache.get(item.id) || '';
+    var cached = upCache.get(liveObj.id);
+    if (cached){ attachLiveVideo(cached, seq, myCur, item); return; }
     fetchUploadURL(liveObj).then(function(u){
-      if (seq !== liveSeq || !livePlaying || cur !== myCur) return;
-      var now = ITEMS[cur];
-      if (!now || now.item !== item) return;
-      lbVid.style.display = 'block';
-      lbImg.style.display = 'none';
-      lbVid.controls = false;
-      lbVid.loop = true;
-      lbVid.playsInline = true;
-      lbVid.muted = false;
-      lbVid.poster = poster || '';
-      lbVid.src = u;
-      stageEl.classList.add('has-video');
-      lbFull.hidden = false;
-      resetZoom();
-      lbLive.innerHTML = '<span>⏹</span> 收起实况';
-      var p = lbVid.play();
-      if (p && p.catch) p.catch(function(){
-        if (seq !== liveSeq || !livePlaying || cur !== myCur) return;
-        lbVid.muted = true;
-        var p2 = lbVid.play();
-        if (p2 && p2.catch) p2.catch(function(){});
-      });
+      attachLiveVideo(u, seq, myCur, item);
     }).catch(function(){
       if (seq !== liveSeq || cur !== myCur) return;
-      livePlaying = false;
-      stopVideo();
-      stageEl.classList.remove('has-video');
-      lbFull.hidden = true;
-      lbLive.innerHTML = '<span>◎</span> 看实况';
-      lbLive.classList.remove('liked');
-      lbImg.style.display = '';
-      lbImg.style.opacity = '1';
+      resetLiveButton();
     });
   }
 
@@ -1437,6 +1483,7 @@
     if (item.kind === 'video'){
       lbImg.style.display = 'none';
       lbVid.style.display = 'block';
+      lbVid.style.opacity = '1';
       lbVid.controls = true;
       lbVid.loop = true;
       lbVid.playsInline = true;
@@ -1481,6 +1528,7 @@
         };
         lbImg.src = u;
         lbImg.alt = item.name || '投稿图片';
+        if (cur === i && stageEl.classList.contains('has-video')) lbVid.poster = u;
         if (lbImg.complete && lbImg.naturalWidth) lbImg.style.opacity = '1';
       }).catch(function(){});
       if (curLive) startLive();
@@ -1806,6 +1854,11 @@
 
   // 视频播放时隐藏左右切换箭头，暂停后恢复
   lbVid.addEventListener('play', function(){ lb.classList.add('video-playing'); });
+  lbVid.addEventListener('playing', function(){
+    lbVid.style.opacity = '1';
+    if (livePlaying) lbImg.style.display = 'none';
+    lb.classList.add('video-playing');
+  });
   lbVid.addEventListener('pause', function(){ lb.classList.remove('video-playing'); });
   lbVid.addEventListener('ended', function(){ lb.classList.remove('video-playing'); });
 
