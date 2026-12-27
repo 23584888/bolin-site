@@ -1,0 +1,31 @@
+name: Update index.html
+
+on:
+  push:
+    paths:
+      - '.github/workflows/update-index.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download updated index.html
+        run: curl -fsSL --retry 3 'https://aka.doubaocdn.com/s/DeJ5gC59pF' -o index.html
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- index.html; then
+            echo 'index.html unchanged'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html
+          git commit -m '优化图片/视频/实况缩放与播放体验'
+          git push origin HEAD:main
