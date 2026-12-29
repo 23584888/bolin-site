@@ -368,9 +368,6 @@
   .lb.clean .lb-prev,.lb.clean .lb-next,
   .lb:not(.arrows-on) .lb-prev,.lb:not(.arrows-on) .lb-next{opacity:0; pointer-events:none;}
   .lb.is-image .lb-prev,.lb.is-image .lb-next{display:none!important;}
-  @media (hover:none),(pointer:coarse){
-    .lb-prev,.lb-next{display:none!important;}
-  }
   @media (max-width:420px){
     .lb-prev,.lb-next{width:36px; height:36px;}
     .lb-prev{left:6px;} .lb-next{right:6px;}
@@ -1492,6 +1489,7 @@
     liveBtnIdle();
     stopVideo();
     stageEl.classList.remove('has-video');
+    lb.classList.add('is-image');
     lbImg.style.display = '';
     lbImg.style.opacity = '1';
     lbRotate.hidden = false;
@@ -1504,6 +1502,7 @@
     clearLiveTimers();
     stopVideo();
     stageEl.classList.remove('has-video');
+    lb.classList.add('is-image');
     lbImg.style.display = '';
     lbImg.style.opacity = '1';
     lbRotate.hidden = false;
@@ -2063,6 +2062,7 @@
     clearLiveTimers();
     if (livePlaying){
       liveStarted = true;
+      lb.classList.remove('is-image');
       stageEl.classList.add('has-video');
       lbVid.style.display = 'block';
       lbVid.style.opacity = '1';
